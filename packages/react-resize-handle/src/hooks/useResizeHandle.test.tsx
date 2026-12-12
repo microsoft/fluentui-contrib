@@ -85,5 +85,43 @@ describe('useResizeHandle', () => {
         onDragEnd.mock.invocationCallOrder[0]
       );
     });
+
+    it('should end the drag at the release value when moves and the release arrive before the next frame', () => {
+      const onChange = jest.fn();
+      const onDragEnd = jest.fn();
+
+      const { getByTestId } = render(
+        <TestComponent onDragEnd={onDragEnd} onChange={onChange} />
+      );
+
+      const elementEl = getByTestId('element');
+      const handleEl = getByTestId('handle');
+      const wrapperEl = elementEl.parentElement as HTMLElement;
+
+      // The element is as wide as the value written to the CSS variable, 100px before any drag
+      jest.spyOn(elementEl, 'getBoundingClientRect').mockImplementation(
+        () =>
+          ({
+            width:
+              parseFloat(wrapperEl.style.getPropertyValue('--width')) || 100,
+          } as DOMRect)
+      );
+
+      fireEvent.mouseDown(handleEl, { clientX: 0, clientY: 0 });
+      // No animation frame runs between these events
+      fireEvent.mouseMove(handleEl, { clientX: 10, clientY: 0 });
+      fireEvent.mouseMove(handleEl, { clientX: 20, clientY: 0 });
+      fireEvent.mouseUp(document.body, { clientX: 50, clientY: 0 });
+
+      expect(wrapperEl.style.getPropertyValue('--width')).toBe('150px');
+
+      jest.runAllTimers();
+
+      expect(wrapperEl.style.getPropertyValue('--width')).toBe('150px');
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(onChange.mock.invocationCallOrder[0]).toBeLessThan(
+        onDragEnd.mock.invocationCallOrder[0]
+      );
+    });
   });
 });
