@@ -75,6 +75,12 @@ export function useMouseHandler(params: UseMouseHandlerParams): {
   const rafIdRef = React.useRef<number | null>(null);
   const onDrag = useEventCallback((event: NativeTouchOrMouseEvent) => {
     if (targetWindow) {
+      // Only one frame is pending at a time, so the cancel in onDragEnd leaves no frame from an
+      // earlier move that would run after the release and overwrite the release value.
+      if (rafIdRef.current) {
+        targetWindow.cancelAnimationFrame(rafIdRef.current);
+      }
+
       rafIdRef.current = targetWindow.requestAnimationFrame(() =>
         recalculatePosition(event)
       );
