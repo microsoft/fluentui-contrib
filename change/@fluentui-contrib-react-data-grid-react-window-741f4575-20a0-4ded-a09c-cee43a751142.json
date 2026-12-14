@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "fix: stop the header and body scroll sync from undoing a quick second scroll",
+  "packageName": "@fluentui-contrib/react-data-grid-react-window",
+  "email": "171317405+jakesalvesen@users.noreply.github.com",
+  "dependentChangeType": "patch"
+}
