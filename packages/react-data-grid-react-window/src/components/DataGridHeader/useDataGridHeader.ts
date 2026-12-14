@@ -7,6 +7,7 @@ import {
 } from '@fluentui/react-components';
 import { useBodyRefContext } from '../../contexts/bodyRefContext';
 import { useHeaderRefContext } from '../../contexts/headerRefContext';
+import { syncScrollLeft } from '../../utils/syncScrollLeft';
 
 /**
  * Create the state required to render DataGridHeader.
@@ -26,10 +27,7 @@ export const useDataGridHeader_unstable = (
 
   const onScroll = React.useCallback(() => {
     if (bodyRef.current && headerRef.current) {
-      bodyRef.current.scroll({
-        left: headerRef.current.scrollLeft,
-        behavior: 'instant',
-      });
+      syncScrollLeft(headerRef.current, bodyRef.current);
     }
   }, []);
 
