@@ -71,6 +71,7 @@ test.describe('plain modifier activation', () => {
     page,
   }) => {
     await mount(<KeytipsModifierExample />);
+    await page.getByRole('button', { name: 'Action' }).focus();
     await page.keyboard.down('Alt');
     await expect(page.getByRole('tooltip')).toBeVisible();
     await page.keyboard.press('a');
@@ -96,6 +97,32 @@ test.describe('plain modifier activation', () => {
       );
     });
   }
+
+  test('lets a window shortcut registered after entry handle the key instead', async ({
+    mount,
+    page,
+  }) => {
+    await mount(<KeytipsModifierExample />);
+    await page.getByRole('button', { name: 'Action' }).focus();
+    await page.keyboard.press('Alt');
+    await expect(page.getByRole('tooltip')).toBeVisible();
+    await page.evaluate(() => {
+      globalThis.addEventListener(
+        'keydown',
+        (event) => {
+          if (event.key === 'a' && !event.defaultPrevented) {
+            event.preventDefault();
+            globalThis.document.body.dataset.shortcut = event.key;
+          }
+        },
+        { once: true }
+      );
+    });
+    await page.keyboard.press('a');
+    await expect(page.locator('body')).toHaveAttribute('data-shortcut', 'a');
+    await expect(page.getByLabel('Execution count')).toHaveText('0');
+    await expect(page.getByRole('tooltip')).toBeHidden();
+  });
 
   for (const alias of ['.', 'Meta']) {
     test(`retains the Alt+${alias} entry alias`, async ({ mount, page }) => {

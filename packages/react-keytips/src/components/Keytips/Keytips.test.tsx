@@ -16,14 +16,16 @@ import { useKeytipsManager } from '../../hooks/useKeytipsManager';
 
 const ModifierExample = ({
   onExecute,
+  onReturn,
   onKeyDown,
   onKeyUp,
   ...props
-}: KeytipsProps & { onExecute?: KeytipProps['onExecute'] }) => {
+}: KeytipsProps & Pick<KeytipProps, 'onExecute' | 'onReturn'>) => {
   const home = useKeytipRef({
     keySequences: ['h'],
     content: 'H',
     onExecute,
+    onReturn,
   });
   const child = useKeytipRef({
     keySequences: ['h', 'a'],
@@ -351,6 +353,93 @@ describe('Keytips', () => {
         });
       }
     );
+
+    it.each(['keydown', 'keyup'] as const)(
+      'lets a window %s shortcut registered after Keytips claim the input',
+      (invokeEvent) => {
+        const onExecute = jest.fn();
+        render(
+          <ModifierExample invokeEvent={invokeEvent} onExecute={onExecute} />
+        );
+        pressAlt();
+        const shortcut = jest.fn((ev: KeyboardEvent) => ev.preventDefault());
+        window.addEventListener(invokeEvent, shortcut, { once: true });
+        dispatchKey('keydown', 'h');
+        dispatchKey('keyup', 'h');
+
+        expect(shortcut).toHaveBeenCalledTimes(1);
+        expect(onExecute).not.toHaveBeenCalled();
+        expect(screen.queryAllByRole('tooltip')).toHaveLength(0);
+      }
+    );
+
+    it('returns one level on Control+Escape without dismissing on Control', () => {
+      const onReturn = jest.fn();
+      render(
+        <ModifierExample returnSequence="control+escape" onReturn={onReturn} />
+      );
+      pressAlt();
+      dispatchKey('keydown', 'h');
+      dispatchKey('keyup', 'h');
+      dispatchKey('keydown', 'Control', { ctrlKey: true });
+      expect(screen.queryAllByRole('tooltip')).toHaveLength(1);
+      const escape = dispatchKey('keydown', 'Escape', { ctrlKey: true });
+      dispatchKey('keyup', 'Escape', { ctrlKey: true });
+      dispatchKey('keyup', 'Control');
+
+      expect(escape.defaultPrevented).toBe(true);
+      expect(onReturn).toHaveBeenCalledTimes(1);
+      expect(screen.queryAllByRole('tooltip')).toHaveLength(2);
+    });
+
+    it('consumes held Alt+Period repeats until the alias is released', () => {
+      const onEnterKeytipsMode = jest.fn();
+      render(
+        <ModifierExample
+          startSequence="alt+."
+          onEnterKeytipsMode={onEnterKeytipsMode}
+        />
+      );
+      dispatchKey('keydown', 'Alt', { altKey: true });
+      dispatchKey('keydown', '.', { altKey: true });
+      const repeat = dispatchKey('keydown', '.', {
+        altKey: true,
+        repeat: true,
+      });
+      expect(repeat.defaultPrevented).toBe(true);
+      expect(dispatchKey('keyup', '.', { altKey: true }).defaultPrevented).toBe(
+        true
+      );
+      dispatchKey('keyup', 'Alt');
+      expect(onEnterKeytipsMode).toHaveBeenCalledTimes(1);
+      expect(screen.queryAllByRole('tooltip')).toHaveLength(2);
+      expect(dispatchKey('keydown', '.').defaultPrevented).toBe(false);
+    });
+
+    it.each([
+      ['Alt', 'Meta'],
+      ['Meta', 'Alt'],
+    ])('toggles off on %s then %s without re-entering', (first, second) => {
+      const onEnterKeytipsMode = jest.fn();
+      const onExitKeytipsMode = jest.fn();
+      render(
+        <ModifierExample
+          startSequence="alt+meta"
+          onEnterKeytipsMode={onEnterKeytipsMode}
+          onExitKeytipsMode={onExitKeytipsMode}
+        />
+      );
+      pressAlt();
+      const held = { altKey: first === 'Alt', metaKey: first === 'Meta' };
+      dispatchKey('keydown', first, held);
+      dispatchKey('keydown', second, { altKey: true, metaKey: true });
+      dispatchKey('keyup', second, held);
+      dispatchKey('keyup', first);
+
+      expect(onEnterKeytipsMode).toHaveBeenCalledTimes(1);
+      expect(onExitKeytipsMode).toHaveBeenCalledTimes(1);
+      expect(screen.queryAllByRole('tooltip')).toHaveLength(0);
+    });
 
     it.each([
       ['.', { altKey: true }],

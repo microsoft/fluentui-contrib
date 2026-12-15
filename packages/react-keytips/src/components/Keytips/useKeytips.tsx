@@ -69,7 +69,15 @@ export const useKeytips_unstable = (props: KeytipsProps): KeytipsState => {
     aliasAllowed: false,
     aliasKey: '',
   });
-  const pendingInput = React.useRef<KeyboardEvent>();
+  const pendingInput = React.useRef<{
+    event: KeyboardEvent;
+    remove: () => void;
+  }>();
+  const clearPendingInput = useEventCallback(() => {
+    pendingInput.current?.remove();
+    pendingInput.current = undefined;
+    clearInputTimeout();
+  });
   const startSequences = React.useMemo(
     () => (Array.isArray(startSequence) ? startSequence : [startSequence]),
     [startSequence]
@@ -104,8 +112,7 @@ export const useKeytips_unstable = (props: KeytipsProps): KeytipsState => {
     (ev: Event) => {
       gesture.current.consecutive = false;
       gesture.current.aliasAllowed = false;
-      pendingInput.current = undefined;
-      clearInputTimeout();
+      clearPendingInput();
 
       if (inKeytipMode.current) {
         tree.currentKeytip.current = undefined;
@@ -119,7 +126,7 @@ export const useKeytips_unstable = (props: KeytipsProps): KeytipsState => {
         showKeytips([]);
       }
     },
-    [onExitKeytipsMode, showKeytips, invokeEvent, clearInputTimeout]
+    [onExitKeytipsMode, showKeytips, invokeEvent, clearPendingInput]
   );
 
   const handleEnterKeytipMode = React.useCallback(
@@ -281,21 +288,9 @@ export const useKeytips_unstable = (props: KeytipsProps): KeytipsState => {
 
   const handleInvokeEvent = React.useCallback(
     (ev: KeyboardEvent) => {
-      if (pendingInput.current === ev) pendingInput.current = undefined;
       if (!enabled || !inKeytipMode.current) return;
 
       if (activationModifier) {
-        if (
-          ev.defaultPrevented ||
-          ev.isComposing ||
-          ev.altKey ||
-          ev.ctrlKey ||
-          ev.metaKey
-        ) {
-          handleExitKeytipMode(ev);
-          return;
-        }
-
         if (isKeyMatchingKeyboardEvent(parseHotkey(returnSequence), ev)) {
           ev.preventDefault();
           ev.stopPropagation();
@@ -304,6 +299,18 @@ export const useKeytips_unstable = (props: KeytipsProps): KeytipsState => {
         }
 
         if (
+          isModifierKey(ev.key) &&
+          [...startSequences, returnSequence, exitSequence].some((sequence) =>
+            includesModifier(sequence, ev.key)
+          )
+        ) {
+          return;
+        }
+
+        if (
+          ev.altKey ||
+          ev.ctrlKey ||
+          ev.metaKey ||
           [...EXIT_KEYS, exitSequence].some((sequence) =>
             isKeyMatchingKeyboardEvent(parseHotkey(sequence), ev)
           )
@@ -351,6 +358,7 @@ export const useKeytips_unstable = (props: KeytipsProps): KeytipsState => {
       handleReturnSequence,
       activationModifier,
       enabled,
+      startSequences,
       returnSequence,
       exitSequence,
       targetDocument,
@@ -360,17 +368,12 @@ export const useKeytips_unstable = (props: KeytipsProps): KeytipsState => {
   React.useEffect(() => {
     if (!targetDocument) return;
 
-    const view = targetDocument.defaultView;
-    if (activationModifier) {
-      view?.addEventListener(invokeEvent, handleInvokeEvent);
-    } else {
+    if (!activationModifier) {
       targetDocument.addEventListener(invokeEvent, handleInvokeEvent);
     }
 
     return () => {
-      if (activationModifier) {
-        view?.removeEventListener(invokeEvent, handleInvokeEvent);
-      } else {
+      if (!activationModifier) {
         targetDocument.removeEventListener(invokeEvent, handleInvokeEvent);
       }
       clearShortcutTimeout();
@@ -378,7 +381,7 @@ export const useKeytips_unstable = (props: KeytipsProps): KeytipsState => {
   }, [activationModifier, handleInvokeEvent, invokeEvent, targetDocument]);
 
   const resetGesture = useEventCallback(() => {
-    clearInputTimeout();
+    clearPendingInput();
     gesture.current = {
       held: false,
       consumeKeyUp: false,
@@ -386,17 +389,34 @@ export const useKeytips_unstable = (props: KeytipsProps): KeytipsState => {
       aliasAllowed: false,
       aliasKey: '',
     };
-    pendingInput.current = undefined;
+  });
+
+  const handleInputBubble = useEventCallback((ev: KeyboardEvent) => {
+    if (pendingInput.current?.event !== ev) return;
+    clearPendingInput();
+    if (ev.defaultPrevented || ev.cancelBubble || ev.isComposing) {
+      handleExitKeytipMode(ev);
+    } else if (ev.type === invokeEvent) {
+      handleInvokeEvent(ev);
+    }
   });
 
   const deferUnhandledInput = useEventCallback((ev: KeyboardEvent) => {
-    if (!inKeytipMode.current) return;
-    pendingInput.current = ev;
+    const view = targetDocument?.defaultView;
+    if (!view || !inKeytipMode.current) return;
+    clearPendingInput();
+    // Register during capture so existing window shortcuts run first, even
+    // when registered after Keytips. We can still cancel the native default.
+    const type = ev.type === 'keydown' ? 'keydown' : 'keyup';
+    view.addEventListener(type, handleInputBubble);
+    pendingInput.current = {
+      event: ev,
+      remove: () => view.removeEventListener(type, handleInputBubble),
+    };
     // Native dispatch can run microtasks between listeners; wait for a task
     // before deciding that an application shortcut stopped propagation.
-    clearInputTimeout();
     setInputTimeout(() => {
-      if (pendingInput.current === ev) {
+      if (pendingInput.current?.event === ev) {
         handleExitKeytipMode(ev);
       }
     }, 0);
@@ -425,6 +445,11 @@ export const useKeytips_unstable = (props: KeytipsProps): KeytipsState => {
       ev.preventDefault();
       ev.stopPropagation();
     };
+
+    if (ev.repeat && state.aliasKey && state.aliasKey === ev.key) {
+      consume();
+      return;
+    }
 
     if (isActivation) {
       if (ev.repeat) {
@@ -470,7 +495,10 @@ export const useKeytips_unstable = (props: KeytipsProps): KeytipsState => {
       return;
     }
 
-    if (isModifier) return;
+    if (isModifier) {
+      deferUnhandledInput(ev);
+      return;
+    }
     state.aliasAllowed = false;
 
     // A missing modifier flag recovers from a keyup lost outside the page.
@@ -488,11 +516,15 @@ export const useKeytips_unstable = (props: KeytipsProps): KeytipsState => {
   });
 
   const handleActivationKeyUp = useEventCallback((ev: KeyboardEvent) => {
-    if (pendingInput.current?.type === 'keydown') {
-      handleExitKeytipMode(pendingInput.current);
+    if (pendingInput.current?.event.type === 'keydown') {
+      handleExitKeytipMode(pendingInput.current.event);
     }
 
-    if (ev.key.toLowerCase() === activationModifier) {
+    if (gesture.current.aliasKey === ev.key) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      gesture.current.aliasKey = '';
+    } else if (ev.key.toLowerCase() === activationModifier) {
       if (gesture.current.consumeKeyUp) {
         ev.preventDefault();
         ev.stopPropagation();
@@ -500,19 +532,8 @@ export const useKeytips_unstable = (props: KeytipsProps): KeytipsState => {
       gesture.current.held = false;
       gesture.current.consumeKeyUp = false;
       gesture.current.aliasAllowed = false;
-    } else if (gesture.current.aliasKey === ev.key) {
-      ev.preventDefault();
-      ev.stopPropagation();
-      gesture.current.aliasKey = '';
-    } else if (invokeEvent === 'keyup' && !isModifierKey(ev.key)) {
+    } else if (invokeEvent === 'keyup') {
       deferUnhandledInput(ev);
-    }
-  });
-
-  const handleInputBubble = useEventCallback((ev: KeyboardEvent) => {
-    if (pendingInput.current === ev) {
-      pendingInput.current = undefined;
-      if (ev.defaultPrevented) handleExitKeytipMode(ev);
     }
   });
 
@@ -526,7 +547,6 @@ export const useKeytips_unstable = (props: KeytipsProps): KeytipsState => {
     const view = targetDocument.defaultView;
     targetDocument.addEventListener('keydown', handleActivationKeyDown, true);
     targetDocument.addEventListener('keyup', handleActivationKeyUp, true);
-    view?.addEventListener('keydown', handleInputBubble);
     view?.addEventListener('blur', handleBlur);
     return () => {
       targetDocument.removeEventListener(
@@ -535,7 +555,6 @@ export const useKeytips_unstable = (props: KeytipsProps): KeytipsState => {
         true
       );
       targetDocument.removeEventListener('keyup', handleActivationKeyUp, true);
-      view?.removeEventListener('keydown', handleInputBubble);
       view?.removeEventListener('blur', handleBlur);
       resetGesture();
     };
@@ -544,7 +563,6 @@ export const useKeytips_unstable = (props: KeytipsProps): KeytipsState => {
     targetDocument,
     handleActivationKeyDown,
     handleActivationKeyUp,
-    handleInputBubble,
     handleBlur,
     resetGesture,
   ]);
@@ -627,6 +645,24 @@ const isModifierKey = (key: string): boolean =>
   ['alt', 'control', 'ctrl', 'meta', 'os', 'shift', 'altgraph'].includes(
     key.toLowerCase()
   );
+
+const includesModifier = (sequence: string, key: string): boolean => {
+  const { alt, ctrl, meta, mod, shift } = parseHotkey(sequence);
+  switch (key.toLowerCase()) {
+    case 'control':
+    case 'ctrl':
+      return ctrl || mod;
+    case 'meta':
+    case 'os':
+      return meta || mod;
+    case 'shift':
+      return shift;
+    case 'alt':
+      return alt;
+    default:
+      return false;
+  }
+};
 
 const activationModifierKey = (
   modifier: NonNullable<KeytipsProps['activationModifier']>

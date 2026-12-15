@@ -43,9 +43,12 @@ entered; it does not opt into plain modifier activation.
 - Release the modifier before typing keytips. Input while it is held dismisses
   keytips and passes through without executing a keytip.
 - `startSequence` accepts a string or an array of legacy aliases. Continuing the
-  first gesture with a configured alias keeps keytips visible.
+  first gesture with a configured alias keeps keytips visible, including during
+  autorepeat. A later `Alt+Meta` alias toggles mode off in either modifier order.
+- Configured return shortcuts such as `Control+Escape` navigate back one level.
 - Sequential keytip input is handled at window bubble phase, after application
-  shortcuts. App-handled or unmatched input dismisses keytips without claiming it.
+  shortcuts, including window handlers registered after Keytips. App-handled
+  or unmatched input dismisses keytips without claiming it.
 - Right Alt/AltGraph and composition do not activate keytips. Window blur resets
   the gesture and dismisses keytips.
 - `enabled={false}` prevents keyboard and programmatic entry and dismisses active
