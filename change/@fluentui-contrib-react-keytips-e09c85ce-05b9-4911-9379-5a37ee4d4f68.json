@@ -1,6 +1,6 @@
 {
   "type": "patch",
-  "comment": "fix(react-keytips): handle KEYTIP_REMOVED/UPDATED in useKeytipsManager",
+  "comment": "fix: handle KEYTIP_REMOVED/UPDATED in useKeytipsManager",
   "packageName": "@fluentui-contrib/react-keytips",
   "email": "rwinkelman@users.noreply.github.com",
   "dependentChangeType": "patch"
