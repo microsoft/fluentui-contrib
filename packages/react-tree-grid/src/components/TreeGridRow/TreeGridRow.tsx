@@ -74,6 +74,8 @@ export const TreeGridRow = React.forwardRef(
     const handleClick = useEventCallback(
       (event: React.MouseEvent<HTMLDivElement>) => {
         props.onClick?.(event);
+        // React also calls this for a click in a portal that the row renders, such as the surface of a Menu or a Dialog.
+        if (!event.currentTarget.contains(event.target as Node)) return;
         let element = event.target as HTMLElement | SVGElement | null;
         while (element && element !== event.currentTarget) {
           if (element.tabIndex >= 0) return;
