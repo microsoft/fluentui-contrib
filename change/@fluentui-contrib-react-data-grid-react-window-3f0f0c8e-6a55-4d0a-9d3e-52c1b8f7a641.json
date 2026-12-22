@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "fix: keep the columns lined up when a cell has a long text and the columns are not resizable",
+  "packageName": "@fluentui-contrib/react-data-grid-react-window",
+  "email": "171317405+jakesalvesen@users.noreply.github.com",
+  "dependentChangeType": "patch"
+}
