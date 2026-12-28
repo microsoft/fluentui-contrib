@@ -21,7 +21,8 @@ export type UseMouseHandlerParams = {
   unitHandle: UnitHandle;
 };
 
-// A lifted finger is no longer in `touches`, only in `changedTouches`
+// A lifted finger is no longer in `touches`, only in `changedTouches`, and getEventClientCoords() throws then.
+// TODO: use getEventClientCoords() when the range of react-utilities starts at a release with the fix: https://github.com/microsoft/fluentui/issues/37432
 function getDragCoords(event: NativeTouchOrMouseEvent) {
   if (isTouchEvent(event)) {
     const { clientX, clientY } = event.touches[0] ?? event.changedTouches[0];
