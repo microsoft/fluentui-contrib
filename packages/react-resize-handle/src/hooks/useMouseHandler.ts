@@ -21,6 +21,17 @@ export type UseMouseHandlerParams = {
   unitHandle: UnitHandle;
 };
 
+// A lifted finger is no longer in `touches`, only in `changedTouches`, and getEventClientCoords() throws then.
+// TODO: use getEventClientCoords() when the range of react-utilities starts at a release with the fix: https://github.com/microsoft/fluentui/issues/37432
+function getDragCoords(event: NativeTouchOrMouseEvent) {
+  if (isTouchEvent(event)) {
+    const { clientX, clientY } = event.touches[0] ?? event.changedTouches[0];
+    return { clientX, clientY };
+  }
+
+  return getEventClientCoords(event);
+}
+
 export function useMouseHandler(params: UseMouseHandlerParams): {
   attachHandlers: (node: HTMLElement) => void;
   detachHandlers: (node: HTMLElement) => void;
@@ -35,7 +46,7 @@ export function useMouseHandler(params: UseMouseHandlerParams): {
 
   const recalculatePosition = useEventCallback(
     (event: NativeTouchOrMouseEvent) => {
-      const { clientX, clientY } = getEventClientCoords(event);
+      const { clientX, clientY } = getDragCoords(event);
       const deltaCoords = [
         clientX - dragStartOriginCoords.current.clientX,
         clientY - dragStartOriginCoords.current.clientY,
@@ -98,6 +109,7 @@ export function useMouseHandler(params: UseMouseHandlerParams): {
 
     if (isTouchEvent(event)) {
       targetDocument?.removeEventListener('touchend', onDragEnd);
+      targetDocument?.removeEventListener('touchcancel', onDragEnd);
       targetDocument?.removeEventListener('touchmove', onDrag);
     }
 
@@ -143,7 +155,7 @@ export function useMouseHandler(params: UseMouseHandlerParams): {
   });
 
   const onPointerDown = useEventCallback((event: NativeTouchOrMouseEvent) => {
-    dragStartOriginCoords.current = getEventClientCoords(event);
+    dragStartOriginCoords.current = getDragCoords(event);
     // As we start dragging, save the current value otherwise the value increases,
     // the delta compounds and the element grows/shrinks too fast.
     startValue.current = getCurrentValue();
@@ -165,6 +177,7 @@ export function useMouseHandler(params: UseMouseHandlerParams): {
     if (isTouchEvent(event)) {
       targetDocument?.addEventListener('selectstart', onSelectStart);
       targetDocument?.addEventListener('touchend', onDragEnd);
+      targetDocument?.addEventListener('touchcancel', onDragEnd);
       targetDocument?.addEventListener('touchmove', onDrag);
     }
 
