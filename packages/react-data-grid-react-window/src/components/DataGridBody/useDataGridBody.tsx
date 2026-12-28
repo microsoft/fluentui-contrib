@@ -11,6 +11,7 @@ import {
 import { TableRowIndexContextProvider } from '../../contexts/rowIndexContext';
 import { useBodyRefContext } from '../../contexts/bodyRefContext';
 import { useHeaderRefContext } from '../../contexts/headerRefContext';
+import { syncScrollLeft } from '../../utils/syncScrollLeft';
 
 type RowRenderFunction =
   import('@fluentui/react-components').DataGridBodyState['renderRow'];
@@ -63,10 +64,7 @@ export const useDataGridBody_unstable = (
 
   const onScroll = React.useCallback(() => {
     if (bodyRef.current && headerRef.current) {
-      headerRef.current.scroll({
-        left: bodyRef.current.scrollLeft,
-        behavior: 'instant',
-      });
+      syncScrollLeft(bodyRef.current, headerRef.current);
     }
   }, []);
 
