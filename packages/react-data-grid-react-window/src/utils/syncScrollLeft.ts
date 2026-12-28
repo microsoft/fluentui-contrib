@@ -22,9 +22,15 @@ export const syncScrollLeft = (
   }
 
   const previousLeft = target.scrollLeft;
+
+  // A vertical scroll leaves the target where it is
+  if (previousLeft === left) {
+    return;
+  }
+
   target.scroll({ left, behavior: 'instant' });
 
-  // No scroll event follows when the scroll didn't move the target
+  // No scroll event follows when the target was at the end of its range already
   if (target.scrollLeft !== previousLeft) {
     syncedScrollLeft.set(target, left);
   }

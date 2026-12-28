@@ -93,6 +93,16 @@ describe('DataGrid', () => {
       expect(body.scrollLeft).toBe(firstLeft);
     });
 
+    it('should not scroll the header when the body is scrolled vertically', () => {
+      const { header, body } = renderDataGrid();
+      const headerScroll = jest.spyOn(header, 'scroll');
+
+      body.scrollTop = 40;
+      fireEvent.scroll(body);
+
+      expect(headerScroll).not.toHaveBeenCalled();
+    });
+
     it('should keep a scroll of the body that comes before the scroll event of the header', () => {
       const { header, body } = renderDataGrid();
 
