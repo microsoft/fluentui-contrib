@@ -36,7 +36,12 @@ export const useDataGrid_unstable = (
   }
 
   const baseState = useBaseState(
-    { ...props, 'aria-rowcount': props.items.length, containerWidthOffset },
+    {
+      ...props,
+      // The header is a row too, the body rows are numbered from 2
+      'aria-rowcount': props['aria-rowcount'] ?? props.items.length + 1,
+      containerWidthOffset,
+    },
     ref
   );
 
