@@ -1,7 +1,9 @@
 import * as React from 'react';
-import { render } from '@testing-library/react';
+import { act, fireEvent, render } from '@testing-library/react';
 import { DraggableDialogSurface } from './DraggableDialogSurface';
 import { DraggableDialog } from '../DraggableDialog/DraggableDialog';
+import { DraggableDialogHandle } from '../DraggableDialogHandle/DraggableDialogHandle';
+import type { DraggableDialogProps } from '../DraggableDialog/DraggableDialog.types';
 
 describe('DraggableDialogSurface', () => {
   let consoleErrorSpy: jest.SpyInstance;
@@ -187,6 +189,207 @@ describe('DraggableDialogSurface', () => {
       '.fui-DialogSurface'
     ) as HTMLElement;
     expect(dialogSurface.style.color).toBe('blue');
+  });
+
+  describe('Escape', () => {
+    const renderDialog = ({
+      surfaceProps,
+      ...props
+    }: Partial<DraggableDialogProps> & {
+      surfaceProps?: React.HTMLAttributes<HTMLDivElement>;
+    } = {}) => {
+      const onOpenChange = jest.fn();
+      const { getByText } = render(
+        <DraggableDialog open onOpenChange={onOpenChange} {...props}>
+          <DraggableDialogSurface {...surfaceProps}>
+            <DraggableDialogHandle>
+              <div>Handle</div>
+            </DraggableDialogHandle>
+          </DraggableDialogSurface>
+        </DraggableDialog>
+      );
+      const handle = getByText('Handle');
+
+      const press = async (key: string, code = key) => {
+        fireEvent.keyDown(handle, { key, code });
+        // dnd-kit starts to listen for keys in a timeout
+        await act(() => new Promise((resolve) => setTimeout(resolve)));
+      };
+      const isDragging = () => handle.getAttribute('aria-pressed') === 'true';
+
+      return { press, isDragging, onOpenChange };
+    };
+
+    const nextFrame = () =>
+      act(
+        () =>
+          new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      );
+
+    it('should cancel a drag without closing the dialog', async () => {
+      const onKeyDown = jest.fn();
+      const { press, isDragging, onOpenChange } = renderDialog({
+        surfaceProps: { onKeyDown },
+      });
+
+      await press(' ', 'Space');
+      expect(isDragging()).toBe(true);
+      await press('Escape');
+
+      expect(isDragging()).toBe(false);
+      expect(onOpenChange).not.toHaveBeenCalled();
+      expect(onKeyDown).toHaveBeenCalledTimes(2);
+
+      await press('Escape');
+
+      expect(onOpenChange).toHaveBeenCalledTimes(1);
+      expect(onOpenChange.mock.calls[0][1]).toMatchObject({
+        open: false,
+        type: 'escapeKeyDown',
+      });
+    });
+
+    it('should close the dialog after a drop', async () => {
+      const { press, onOpenChange } = renderDialog();
+
+      await press(' ', 'Space');
+      await press(' ', 'Space');
+      await press('Escape');
+
+      expect(onOpenChange).toHaveBeenCalledTimes(1);
+    });
+
+    it('should close the dialog when the surface stops the propagation', async () => {
+      const { press, onOpenChange } = renderDialog({
+        surfaceProps: {
+          onKeyDown: (event) =>
+            event.key === 'Escape' && event.stopPropagation(),
+        },
+      });
+
+      await press(' ', 'Space');
+      await press('Escape');
+
+      expect(onOpenChange).toHaveBeenCalledTimes(1);
+    });
+
+    it('should close the dialog when the code is not Escape', async () => {
+      const { press, onOpenChange } = renderDialog();
+
+      await press(' ', 'Space');
+      // Caps Lock mapped to Escape, which dnd-kit does not cancel on
+      await press('Escape', 'CapsLock');
+
+      expect(onOpenChange).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      { name: 'only start', announcements: { start: 'Picked up' } },
+      { name: 'only end', announcements: { end: 'Dropped' } },
+      {
+        name: 'start and end',
+        announcements: { start: 'Picked up', end: 'Dropped' },
+      },
+    ])(
+      'should cancel and drop with $name announced',
+      async ({ announcements }) => {
+        const onError = jest.fn((event: ErrorEvent) => event.preventDefault());
+        window.addEventListener('error', onError);
+        const { press, isDragging, onOpenChange } = renderDialog({
+          announcements,
+        });
+        const announced = () =>
+          document.querySelector('[role="status"]')?.textContent;
+
+        await press(' ', 'Space');
+        expect(announced()).toBe(announcements.start ?? '');
+        await press('Escape');
+
+        expect(isDragging()).toBe(false);
+        expect(announced()).toBe(announcements.start ?? '');
+        expect(onOpenChange).not.toHaveBeenCalled();
+
+        await press(' ', 'Space');
+        await press(' ', 'Space');
+
+        expect(isDragging()).toBe(false);
+        expect(announced()).toBe(
+          announcements.end ?? announcements.start ?? ''
+        );
+
+        await press('Escape');
+
+        expect(onOpenChange).toHaveBeenCalledTimes(1);
+        expect(onError).not.toHaveBeenCalled();
+        window.removeEventListener('error', onError);
+      }
+    );
+
+    describe('reported position', () => {
+      let rectSpy: jest.SpyInstance;
+
+      beforeEach(() => {
+        rectSpy = jest
+          .spyOn(Element.prototype, 'getBoundingClientRect')
+          .mockReturnValue({
+            x: 100,
+            y: 50,
+            left: 100,
+            top: 50,
+            right: 300,
+            bottom: 150,
+            width: 200,
+            height: 100,
+            toJSON: () => ({}),
+          });
+      });
+
+      afterEach(() => rectSpy.mockRestore());
+
+      it('should report the way back after a canceled move only', async () => {
+        const onPositionChange = jest.fn();
+        const { press } = renderDialog({ onPositionChange });
+        const dragAndCancel = async (arrows: number) => {
+          await press(' ', 'Space');
+          for (let i = 0; i < arrows; i++) {
+            await press('ArrowRight');
+            await nextFrame();
+          }
+          await press('Escape');
+          await nextFrame();
+          return onPositionChange.mock.calls.splice(0).map(([{ x }]) => x);
+        };
+
+        expect(await dragAndCancel(0)).toEqual([]);
+        expect(await dragAndCancel(2)).toEqual([125, 150, 100]);
+        // a second drag that does not move, after a resize moved the centered dialog
+        rectSpy.mockReturnValue({ ...rectSpy(), left: 80 });
+        expect(await dragAndCancel(0)).toEqual([]);
+      });
+
+      it('should not report a move that is canceled before its frame', async () => {
+        const frames: FrameRequestCallback[] = [];
+        const frameSpy = jest
+          .spyOn(window, 'requestAnimationFrame')
+          .mockImplementation((callback) => frames.push(callback));
+        const cancelSpy = jest
+          .spyOn(window, 'cancelAnimationFrame')
+          .mockImplementation((id) => {
+            frames[id - 1] = () => undefined;
+          });
+        const onPositionChange = jest.fn();
+        const { press } = renderDialog({ onPositionChange });
+
+        await press(' ', 'Space');
+        await press('ArrowRight');
+        await press('Escape');
+        act(() => frames.forEach((frame) => frame(0)));
+
+        expect(onPositionChange).not.toHaveBeenCalled();
+        frameSpy.mockRestore();
+        cancelSpy.mockRestore();
+      });
+    });
   });
 
   describe('within DraggableDialog context', () => {

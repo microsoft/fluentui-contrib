@@ -41,6 +41,7 @@ describe('DraggableDialog', () => {
       'onDragStart',
       'onDragMove',
       'onDragEnd',
+      'onDragCancel',
       'sensors',
       'modifiers',
       'accessibility',
@@ -85,7 +86,9 @@ describe('DraggableDialog', () => {
     expect(result.current.accessibility).toEqual({
       announcements: {
         onDragStart: expect.any(Function),
+        onDragOver: expect.any(Function),
         onDragEnd: expect.any(Function),
+        onDragCancel: expect.any(Function),
       },
     });
   });
@@ -603,7 +606,9 @@ describe('DraggableDialog', () => {
       expect(result.current.accessibility).toEqual({
         announcements: {
           onDragStart: expect.any(Function),
+          onDragOver: expect.any(Function),
           onDragEnd: expect.any(Function),
+          onDragCancel: expect.any(Function),
         },
       });
 
@@ -621,53 +626,29 @@ describe('DraggableDialog', () => {
       }
     });
 
-    it('should handle only start announcement', () => {
-      const { result } = renderHook(() => {
-        return useDraggableDialog({
-          children: dialogChild,
-          announcements: { start: 'Drag started' },
+    it.each([
+      { announcements: { start: 'Drag started' }, start: 'Drag started' },
+      { announcements: { end: 'Drag ended' }, end: 'Drag ended' },
+    ])(
+      'should announce nothing for what is not given ($announcements)',
+      ({ announcements, start, end }) => {
+        const { result } = renderHook(() => {
+          return useDraggableDialog({
+            children: dialogChild,
+            announcements,
+          });
         });
-      });
+        const given = result.current.accessibility?.announcements;
+        const args = {} as Parameters<
+          NonNullable<typeof given>['onDragEnd']
+        >[0];
 
-      expect(result.current.accessibility).toEqual({
-        announcements: {
-          onDragStart: expect.any(Function),
-        },
-      });
-
-      if (result.current.accessibility?.announcements?.onDragStart) {
-        expect(
-          typeof result.current.accessibility.announcements.onDragStart
-        ).toBe('function');
+        expect(given?.onDragStart(args)).toBe(start);
+        expect(given?.onDragOver(args)).toBeUndefined();
+        expect(given?.onDragEnd(args)).toBe(end);
+        expect(given?.onDragCancel(args)).toBeUndefined();
       }
-      expect(
-        result.current.accessibility?.announcements?.onDragEnd
-      ).toBeUndefined();
-    });
-
-    it('should handle only end announcement', () => {
-      const { result } = renderHook(() => {
-        return useDraggableDialog({
-          children: dialogChild,
-          announcements: { end: 'Drag ended' },
-        });
-      });
-
-      expect(result.current.accessibility).toEqual({
-        announcements: {
-          onDragEnd: expect.any(Function),
-        },
-      });
-
-      if (result.current.accessibility?.announcements?.onDragEnd) {
-        expect(
-          typeof result.current.accessibility.announcements.onDragEnd
-        ).toBe('function');
-      }
-      expect(
-        result.current.accessibility?.announcements?.onDragStart
-      ).toBeUndefined();
-    });
+    );
   });
 
   describe('context value properties', () => {
