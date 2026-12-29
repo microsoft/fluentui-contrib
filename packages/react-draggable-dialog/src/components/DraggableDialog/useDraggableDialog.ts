@@ -3,6 +3,7 @@ import * as React from 'react';
 import {
   Announcements,
   ClientRect,
+  DragCancelEvent,
   DragEndEvent,
   DragMoveEvent,
   KeyboardSensor,
@@ -25,6 +26,8 @@ import { restrictToBoundaryModifier } from './utils/restrictToBoundaryModifier';
 import { DraggableDialogContextValue } from '../../contexts/DraggableDialogContext';
 
 const noopPositionChange = () => ({});
+// dnd-kit calls every announcement without a check, and announces nothing for `undefined`
+const silent = () => undefined;
 
 /**
  * This function is used to partition the props into two separate objects. The first object contains
@@ -85,6 +88,9 @@ export const useDraggableDialog = (
     y: 0,
   });
 
+  // Whether onPositionChange was called since the drag started
+  const hasReportedMoveRef = React.useRef(false);
+
   const [setOnDragAnimationFrame, cancelOnDragAnimationFrame] =
     useAnimationFrame();
 
@@ -111,6 +117,7 @@ export const useDraggableDialog = (
         }
 
         lastReportedPositionRef.current = { x, y };
+        hasReportedMoveRef.current = true;
         handlePositionChange({ x, y });
       });
     },
@@ -158,6 +165,21 @@ export const useDraggableDialog = (
     [onDragMove, setInitialDropPosition]
   );
 
+  const onDragCancel = React.useCallback(
+    ({ active }: DragCancelEvent) => {
+      // A move that waits for its frame must not be reported after the cancel
+      cancelOnDragAnimationFrame();
+
+      const { initial: rect } = active.rect.current;
+
+      // The app has to hear of the way back only if it heard of a move
+      if (rect && hasReportedMoveRef.current) {
+        reportPositionChange(rect);
+      }
+    },
+    [cancelOnDragAnimationFrame, reportPositionChange]
+  );
+
   const modifiers = React.useMemo(() => {
     return [restrictToBoundaryModifier({ margin, boundary })];
   }, [margin, boundary]);
@@ -167,7 +189,12 @@ export const useDraggableDialog = (
       return undefined;
     }
 
-    const announcementsProps: Partial<Announcements> = {};
+    const announcementsProps: Announcements = {
+      onDragStart: silent,
+      onDragOver: silent,
+      onDragEnd: silent,
+      onDragCancel: silent,
+    };
 
     if (announcements.start) {
       const startMsg = announcements.start;
@@ -185,6 +212,8 @@ export const useDraggableDialog = (
   }, [announcements?.start, announcements?.end]);
 
   const onDragStart = React.useCallback(() => {
+    hasReportedMoveRef.current = false;
+
     if (position) {
       setInitialDropPosition(position);
     }
@@ -224,6 +253,7 @@ export const useDraggableDialog = (
       onDragStart,
       onDragMove,
       onDragEnd,
+      onDragCancel,
       sensors,
       modifiers,
       accessibility,
@@ -234,6 +264,7 @@ export const useDraggableDialog = (
       onDragStart,
       onDragMove,
       onDragEnd,
+      onDragCancel,
       sensors,
       modifiers,
       accessibility,

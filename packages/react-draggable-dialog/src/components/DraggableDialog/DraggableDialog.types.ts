@@ -1,5 +1,6 @@
 import {
   Announcements,
+  DragCancelEvent,
   DragEndEvent,
   DragMoveEvent,
   Modifier,
@@ -98,7 +99,7 @@ export type DraggableDialogState = {
    * Currently only used for screen reader announcements.
    */
   accessibility?: {
-    announcements: Partial<Announcements>;
+    announcements: Announcements;
   };
 
   /**
@@ -110,6 +111,11 @@ export type DraggableDialogState = {
    * Event triggered when drag movement finishes.
    */
   onDragEnd: (event: DragEndEvent) => void;
+
+  /**
+   * Event triggered when a drag is canceled.
+   */
+  onDragCancel: (event: DragCancelEvent) => void;
 
   /**
    * Event triggered when drag movement occurs.

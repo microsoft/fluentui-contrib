@@ -14,6 +14,11 @@ export type DraggableDialogSurfaceState = {
   style: React.CSSProperties | undefined;
 
   /**
+   * Key handler of the draggable dialog surface, calls the one from the props.
+   */
+  onKeyDown: React.KeyboardEventHandler<HTMLDivElement>;
+
+  /**
    * Where the draggable surface should be mounted on DOM
    */
   mountNode?: DraggableDialogSurfaceProps['mountNode'];

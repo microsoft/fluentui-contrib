@@ -1,7 +1,11 @@
 import * as React from 'react';
 import { ClientRect, useDraggable } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
-import { useFluent, useMergedRefs } from '@fluentui/react-components';
+import {
+  useEventCallback,
+  useFluent,
+  useMergedRefs,
+} from '@fluentui/react-components';
 
 import { assertDialogParent } from '../../utils/assertDialogParent';
 import { useDraggableDialogContext } from '../../contexts/DraggableDialogContext';
@@ -50,6 +54,22 @@ export const useDraggableDialogSurface = (
   );
 
   const mergedRefs = useMergedRefs(ref, forwardedRef);
+
+  const onKeyDown = useEventCallback(
+    (event: React.KeyboardEvent<HTMLDivElement>) => {
+      props.onKeyDown?.(event);
+
+      // Keeps DialogSurface from closing when dnd-kit is going to cancel the drag.
+      // dnd-kit tests `code` and listens on the document.
+      if (
+        isDragging &&
+        event.code === 'Escape' &&
+        !event.isPropagationStopped()
+      ) {
+        event.preventDefault();
+      }
+    }
+  );
 
   const boundaryRect = React.useMemo<ClientRect | undefined>(() => {
     if (!boundary || boundary === 'viewport') {
@@ -175,5 +195,6 @@ export const useDraggableDialogSurface = (
     ref: mergedRefs,
     mountNode,
     style,
+    onKeyDown,
   };
 };

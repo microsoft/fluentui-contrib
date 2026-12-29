@@ -223,4 +223,74 @@ test.describe('DraggableDialog (Playwright)', () => {
     await expect(handle).not.toHaveAttribute('aria-pressed', 'true');
     await expectPosition(surface, drop);
   });
+
+  test('cancels a keyboard drag on Escape and closes on the next one', async ({
+    mount,
+    page,
+  }) => {
+    let openChanges = 0;
+    await mount(
+      <DraggableDialogTestExample open onOpenChange={() => openChanges++} />
+    );
+
+    const surface = page.getByRole('dialog');
+    const handle = page.getByTestId('drag-handle');
+    await waitForOpeningMotion(surface);
+    const start = await getBoundingBox(surface);
+
+    await handle.focus();
+    await page.keyboard.press('Space');
+    await expect(handle).toHaveAttribute('aria-pressed', 'true');
+    await expectPosition(surface, start);
+    for (let step = 0; step < 4; step++) {
+      await page.keyboard.press('ArrowRight');
+    }
+    await expectPosition(surface, { x: start.x + 100, y: start.y });
+
+    await page.keyboard.press('Escape');
+
+    await expect(handle).not.toHaveAttribute('aria-pressed', 'true');
+    await expectPosition(surface, start);
+    expect(openChanges).toBe(0);
+
+    await page.keyboard.press('Escape');
+
+    await expect.poll(() => openChanges).toBe(1);
+  });
+
+  test('cancels a mouse drag on Escape and closes on the next one', async ({
+    mount,
+    page,
+  }) => {
+    let openChanges = 0;
+    await mount(
+      <DraggableDialogTestExample open onOpenChange={() => openChanges++} />
+    );
+
+    const surface = page.getByRole('dialog');
+    const handle = page.getByTestId('drag-handle');
+    await waitForOpeningMotion(surface);
+    const start = await getBoundingBox(surface);
+
+    await handle.hover();
+    await page.mouse.down();
+    await expect(handle).toHaveAttribute('aria-pressed', 'true');
+    const box = await getBoundingBox(handle);
+    await page.mouse.move(box.x + box.width / 2 + 100, box.y + 10);
+    await expectPosition(surface, {
+      x: start.x + 100,
+      y: start.y + 10 - box.height / 2,
+    });
+
+    await page.keyboard.press('Escape');
+
+    await expect(handle).not.toHaveAttribute('aria-pressed', 'true');
+    await expectPosition(surface, start);
+    await page.mouse.up();
+    expect(openChanges).toBe(0);
+
+    await page.keyboard.press('Escape');
+
+    await expect.poll(() => openChanges).toBe(1);
+  });
 });

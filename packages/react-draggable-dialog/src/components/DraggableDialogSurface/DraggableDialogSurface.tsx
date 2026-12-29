@@ -22,6 +22,7 @@ export const DraggableDialogSurface: ForwardRefComponent<DraggableDialogSurfaceP
         ref,
         style: draggableStyle,
         mountNode,
+        onKeyDown,
       } = useDraggableDialogSurface(props, forwardedRef);
 
       return (
@@ -38,6 +39,7 @@ export const DraggableDialogSurface: ForwardRefComponent<DraggableDialogSurfaceP
           )}
           mountNode={mountNode}
           {...rest}
+          onKeyDown={onKeyDown}
         >
           {children}
         </DialogSurface>
