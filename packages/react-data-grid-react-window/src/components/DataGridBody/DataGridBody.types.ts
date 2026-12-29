@@ -50,6 +50,8 @@ export type DataGridBodyProps<TItem = unknown> = Omit<
    * All virtualized rows must have the [aria-rowindex](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Attributes/aria-rowindex)
    * attribute for correct screen reader navigation. The default start index is 2 since we assume that there is only
    * one row in the header. If this is not the case, the start index can be reconfigured through this prop.
+   * If you change it, also set `aria-rowcount` on the `DataGrid`. Its default is the number of items plus one
+   * header row.
    * @default 2
    */
   ariaRowIndexStart?: number;
