@@ -2,7 +2,6 @@ import { MoverMoveFocusEvent } from '@fluentui/react-tabster';
 import {
   isComboboxElement,
   isMenuItemElement,
-  isRadioElement,
   shouldSubmitForm,
 } from './GamepadUtils';
 import { getMoverKeyToKeyboardKeyMapping } from './GamepadMappings';
@@ -106,8 +105,6 @@ export const emitSyntheticGroupperMoveFocusEvent = (
 
     if (isComboboxElement(activeElement)) {
       emitSyntheticKeyboardEvent('keydown', action, true, targetDocument);
-    } else if (isRadioElement(activeElement)) {
-      activeElement.checked = !activeElement.checked;
     } else {
       emitSyntheticMouseEvent('click', true, targetDocument);
     }
