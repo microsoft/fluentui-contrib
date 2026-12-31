@@ -28,14 +28,6 @@ export const isMenuItemElement = (
   return element?.getAttribute('role') === 'menuitem';
 };
 
-export const isRadioElement = (
-  element: Element | null | undefined
-): element is HTMLInputElement => {
-  return (
-    element?.tagName === 'INPUT' && element.getAttribute('type') === 'radio'
-  );
-};
-
 export const getShadowDOMAPI = (
   targetDocument: Document | undefined
 ): FluentGPNShadowDOMAPI | undefined => {
